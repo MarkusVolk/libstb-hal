@@ -5,6 +5,7 @@ endif
 
 common_src = [
 	have_ci ? 'ca_ci.cpp' : 'ca.cpp',
+	'cec_source.cpp',
 	'hal_debug.cpp',
 	'proc_tools.c',
 	'pwrmngr.cpp',

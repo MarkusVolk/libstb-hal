@@ -76,7 +76,8 @@ hdmi_cec *hdmi_cec::hdmi_cec_instance = NULL;
 
 hdmi_cec::hdmi_cec()
 {
-	standby_cec_activ = autoview_cec_activ = standby = muted = false;
+	standby_cec_activ = autoview_cec_activ = muted = false;
+	event_callback = NULL;
 	running = false;
 	hdmiFd = -1;
 	wakeFd = -1;
@@ -318,6 +319,28 @@ void hdmi_cec::ReportPhysicalAddress()
 	SendCECMessage(txmessage);
 }
 
+void hdmi_cec::SendActiveSource()
+{
+	struct cec_message txmessage;
+	txmessage.initiator = logicalAddress;
+	txmessage.destination = CEC_LOG_ADDR_BROADCAST;
+	txmessage.data[0] = CEC_MSG_ACTIVE_SOURCE;
+	txmessage.data[1] = physicalAddress[0];
+	txmessage.data[2] = physicalAddress[1];
+	txmessage.length = 3;
+	SendCECMessage(txmessage);
+}
+
+void hdmi_cec::Notify(VIDEO_HDMI_CEC_EVENT event)
+{
+	if (event == VIDEO_HDMI_CEC_EVENT_NONE)
+		return;
+	hal_info(GREEN "[CEC] event %d\n" NORMAL, (int)event);
+	void (*callback)(int) = event_callback;
+	if (callback)
+		callback((int)event);
+}
+
 void hdmi_cec::SendCECMessage(struct cec_message &txmessage, int sleeptime)
 {
 	if (hdmiFd >= 0)
@@ -369,9 +392,8 @@ void hdmi_cec::SetCECState(bool state)
 {
 	struct cec_message message;
 
-	standby = state;
-
-	if ((standby_cec_activ) && state)
+	/* a television that shows another source stays on */
+	if (source.setStandby(state, standby_cec_activ))
 	{
 		message.initiator = logicalAddress;
 		message.destination = CEC_OP_PRIM_DEVTYPE_TV;
@@ -426,13 +448,8 @@ void hdmi_cec::SetCECState(bool state)
 
 		GetCECAddressInfo();
 
-		message.initiator = logicalAddress;
-		message.destination = CEC_LOG_ADDR_BROADCAST;
-		message.data[0] = CEC_MSG_ACTIVE_SOURCE;
-		message.data[1] = physicalAddress[0];
-		message.data[2] = physicalAddress[1];
-		message.length = 3;
-		SendCECMessage(message);
+		source.announced();
+		SendActiveSource();
 
 		message.initiator = logicalAddress;
 		message.destination = CEC_LOG_ADDR_BROADCAST;
@@ -505,6 +522,11 @@ long hdmi_cec::translateKey(unsigned char code)
 			break;
 		case CEC_USER_CONTROL_CODE_PAUSE:
 			key = KEY_PAUSE;
+			break;
+		case CEC_USER_CONTROL_CODE_POWER:
+		case CEC_USER_CONTROL_CODE_POWER_TOGGLE_FUNCTION:
+		case CEC_USER_CONTROL_CODE_POWER_ON_FUNCTION:
+			key = KEY_POWER;
 			break;
 		case CEC_USER_CONTROL_CODE_RECORD:
 			key = KEY_RECORD;
@@ -676,7 +698,10 @@ void hdmi_cec::stateChanged()
 	hal_info(GREEN "[CEC] adapter %s, physical address %x.%x.%x.%x\n" NORMAL, now ? "configured" : "unconfigured",
 		 ev.state_change.phys_addr >> 12, (ev.state_change.phys_addr >> 8) & 0xf,
 		 (ev.state_change.phys_addr >> 4) & 0xf, ev.state_change.phys_addr & 0xf);
-	if (now && !standby)
+	if (!now)
+		return;
+	GetCECAddressInfo();
+	if (!source.asleep())
 		SetCECState(false);
 }
 
@@ -690,9 +715,14 @@ static int cec_operands(unsigned char opcode)
 		case CEC_OPCODE_REPORT_POWER_STATUS:
 		case CEC_OPCODE_USER_CONTROL_PRESSED:
 			return 1;
+		case CEC_OPCODE_ACTIVE_SOURCE:
+		case CEC_OPCODE_SET_STREAM_PATH:
+			return 2;
 		case CEC_OPCODE_DEVICE_VENDOR_ID:
 		case CEC_OPCODE_VENDOR_COMMAND_WITH_ID:
 			return 3;
+		case CEC_OPCODE_ROUTING_CHANGE:
+			return 4;
 		default:
 			return 0;
 	}
@@ -761,17 +791,25 @@ void hdmi_cec::Receive(int what)
 
 			switch (rxmessage.opcode)
 			{
-				//case CEC_OPCODE_ACTIVE_SOURCE:
 				case CEC_OPCODE_REQUEST_ACTIVE_SOURCE:
 				{
-					txmessage.destination = CEC_LOG_ADDR_BROADCAST; //rxmessage.initiator;
-					txmessage.initiator = logicalAddress; //rxmessage.destination;
-					txmessage.data[0] = CEC_MSG_ACTIVE_SOURCE;
-					txmessage.data[1] = physicalAddress[0];
-					txmessage.data[2] = physicalAddress[1];
-					txmessage.length = 3;
-					if (!standby)
-						SendCECMessage(txmessage);
+					bool answer;
+					Notify(source.requested(rxmessage.initiator == CEC_LOG_ADDR_TV, answer));
+					if (answer)
+						SendActiveSource();
+					break;
+				}
+				case CEC_OPCODE_ACTIVE_SOURCE:
+				case CEC_OPCODE_SET_STREAM_PATH:
+				case CEC_OPCODE_ROUTING_CHANGE:
+				{
+					/* a routing change names the old path first */
+					const unsigned char *path = &rxmessage.data[rxmessage.opcode == CEC_OPCODE_ROUTING_CHANGE ? 3 : 1];
+					bool answer;
+					Notify(source.switched(path[0] << 8 | path[1], physicalAddress[0] << 8 | physicalAddress[1],
+						rxmessage.opcode != CEC_OPCODE_ACTIVE_SOURCE, answer));
+					if (answer)
+						SendActiveSource();
 					break;
 				}
 				case CEC_OPCODE_REPORT_AUDIO_STATUS:
@@ -796,7 +834,7 @@ void hdmi_cec::Receive(int what)
 					txmessage.destination = rxmessage.initiator;
 					txmessage.initiator = rxmessage.destination;
 					txmessage.data[0] = GetResponseOpcode((cec_opcode)rxmessage.opcode);
-					txmessage.data[1] = standby ? CEC_POWER_STATUS_STANDBY : CEC_POWER_STATUS_ON;
+					txmessage.data[1] = source.asleep() ? CEC_POWER_STATUS_STANDBY : CEC_POWER_STATUS_ON;
 					txmessage.length = 2;
 					SendCECMessage(txmessage);
 					break;
@@ -820,7 +858,10 @@ void hdmi_cec::Receive(int what)
 				case CEC_OPCODE_STANDBY:
 				{
 					if (rxmessage.initiator == CEC_OP_PRIM_DEVTYPE_TV)
+					{
 						tv_off = true;
+						Notify(source.tvStandby());
+					}
 					break;
 				}
 				case CEC_OPCODE_USER_CONTROL_PRESSED: /* key pressed */
@@ -832,7 +873,11 @@ void hdmi_cec::Receive(int what)
 				{
 					long code = translateKey(pressedkey);
 					hal_info(GREEN "[CEC] decoded key %s (%ld)\n" NORMAL, ToString((cec_user_control_code)pressedkey), code);
-					handleCode(code, keypressed);
+					/* power on the television's remote wakes the box and does nothing while it is on */
+					if (code != KEY_POWER)
+						handleCode(code, keypressed);
+					else if (keypressed && source.asleep())
+						Notify(VIDEO_HDMI_CEC_EVENT_POWER);
 					break;
 				}
 			}

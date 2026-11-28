@@ -104,6 +104,7 @@ typedef enum
 } HDMI_COLORIMETRY;
 
 #include "video_std.h"
+#include "cec_source.h"
 
 typedef enum
 {
@@ -206,6 +207,8 @@ class cVideo : public OpenThreads::Thread
 		void SetCECAutoStandby(bool);
 		int GetAudioDestination();
 		void SetAudioDestination(int audio_dest);
+		void SetCECEventCallback(void (*callback)(int));
+		bool IsCECEventCurrent(int event);
 		void StopPicture();
 		void Standby(unsigned int bOn);
 		void ShowPig(int on);

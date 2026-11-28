@@ -114,6 +114,7 @@ typedef enum
 } VIDEO_PLAY_MODE;
 
 #include "video_std.h"
+#include "cec_source.h"
 
 typedef enum
 {
@@ -249,6 +250,8 @@ class cVideo
 		void SetCECAutoStandby(bool);
 		int GetAudioDestination();
 		void SetAudioDestination(int audio_dest);
+		void SetCECEventCallback(void (*callback)(int));
+		bool IsCECEventCurrent(int event);
 		bool ShowPicture(const char *fname);
 		void StopPicture();
 		void Standby(unsigned int bOn);

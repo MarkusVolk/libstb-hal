@@ -20,6 +20,7 @@
     Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 */
 
+#include <atomic>
 #include <OpenThreads/Thread>
 #include <OpenThreads/Condition>
 
@@ -72,7 +73,10 @@ class hdmi_cec : public OpenThreads::Thread
 		void handleCode(long code, bool keypressed);
 		int rc_send(int fd, unsigned int code, unsigned int value);
 		void rc_sync(int fd);
-		bool standby;
+		cec_source source;
+		std::atomic<void (*)(int)> event_callback;
+		void SendActiveSource();
+		void Notify(VIDEO_HDMI_CEC_EVENT event);
 		void send_key(unsigned char key, unsigned char destination);
 		void request_audio_status();
 		bool muted;
@@ -100,6 +104,8 @@ class hdmi_cec : public OpenThreads::Thread
 		bool isMuted() { return muted; };
 		int GetAudioDestination() { return (int)audio_destination; }
 		void SetAudioDestination(int audio_dest);
+		void SetEventCallback(void (*callback)(int)) { event_callback = callback; }
+		bool EventCurrent(int event) { return source.current(event); }
 };
 
 #endif // __HDMI_CEC_H__

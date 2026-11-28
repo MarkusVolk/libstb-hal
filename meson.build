@@ -118,6 +118,7 @@ install_headers(
 	'include/ca.h',
 	'include/ca_ci.h',
 	'include/ca_hal.h',
+	'include/cec_source.h',
 	'include/cs_api.h',
 	'include/cs_frontpanel.h',
 	'include/cs_types.h',
