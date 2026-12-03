@@ -99,6 +99,26 @@ static int video_planes(void)
 	return most;
 }
 
+/* the model a device tree names, as "Octagon SF8008": vendor, then the rest */
+static void probe_model(void)
+{
+	char model[128] = "";
+	FILE *f = fopen("/proc/device-tree/model", "r");
+	if (!f)
+		return;
+	size_t len = fread(model, 1, sizeof(model) - 1, f);
+	fclose(f);
+	model[len] = '\0';
+	while (len > 0 && (model[len - 1] == '\0' || model[len - 1] == '\n' || model[len - 1] == ' '))
+		model[--len] = '\0';
+	char *space = strchr(model, ' ');
+	if (!space || space == model || !space[1])
+		return;
+	*space = '\0';
+	snprintf(caps.boxvendor, sizeof(caps.boxvendor), "%s", model);
+	snprintf(caps.boxname, sizeof(caps.boxname), "%s", space + 1);
+}
+
 static void probe_display(void)
 {
 	glob_t g;
@@ -185,6 +205,7 @@ hw_caps_t *get_hwcaps(void)
 	}
 	else
 		fprintf(stderr, "%s: uname() failed: %m\n", __func__);
+	probe_model();
 	probe_display();
 	platform_caps(&caps);
 
