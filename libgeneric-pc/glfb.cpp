@@ -349,6 +349,7 @@ GLFbPC::GLFbPC(int x, int y, std::vector<unsigned char> &buf): mReInit(true), mS
 	mTermSkipText = false;
 	mTextScan = SDL_SCANCODE_UNKNOWN;
 	mTextRepeat = false;
+	mTextToTerm = true;
 	mPadNext = 0;
 	memset(mOsdBox, 0, sizeof(mOsdBox));
 	mTexStale = false;
@@ -1131,7 +1132,8 @@ void GLFbPC::pollEvents()
 					break;
 				/* keys of a remote control go to neutrino, which ends the
 				 * terminal on menu and hands the others on */
-				if (mTermFd >= 0 && !mRawKeyMap.count(ev.key.raw))
+				mTextToTerm = mTermFd >= 0 && !mRawKeyMap.count(ev.key.raw) && fullKeyboard(ev.key.which);
+				if (mTextToTerm)
 					termKey(ev.key);
 				else if (!producesText(ev.key.key))
 					handleKey(ev.key.key, ev.key.scancode, ev.key.repeat, ev.key.raw);
@@ -1156,7 +1158,7 @@ void GLFbPC::pollEvents()
 			case SDL_EVENT_TEXT_INPUT:
 				if (mPlatformInput)
 					break;
-				if (mTermFd >= 0)
+				if (mTermFd >= 0 && mTextToTerm)
 				{
 					termText(ev.text.text);
 					break;
@@ -1172,6 +1174,10 @@ void GLFbPC::pollEvents()
 				}
 				mTextScan = SDL_SCANCODE_UNKNOWN;
 				mTextRepeat = false;
+				mTextToTerm = true;
+				break;
+			case SDL_EVENT_KEYBOARD_REMOVED:
+				mFullKeyboard.erase(ev.kdevice.which);
 				break;
 			case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
 				mReInit = true;
@@ -1197,6 +1203,44 @@ void GLFbPC::pollEvents()
 				break;
 		}
 	} while (SDL_PollEvent(&ev));
+}
+
+static bool has_key(const unsigned long *bits, unsigned k)
+{
+	const unsigned n = 8 * sizeof(unsigned long);
+	return (bits[k / n] >> (k % n)) & 1;
+}
+
+/* SDL's evdev backend names a keyboard by its file descriptor; anything
+ * else, as the keyboard of a desktop, counts as a keyboard */
+bool GLFbPC::fullKeyboard(SDL_KeyboardID id)
+{
+	std::map<SDL_KeyboardID, bool>::const_iterator f = mFullKeyboard.find(id);
+	if (f != mFullKeyboard.end())
+		return f->second;
+	bool full = true;
+	char link[32], path[64];
+	snprintf(link, sizeof(link), "/proc/self/fd/%u", (unsigned)id);
+	ssize_t len = readlink(link, path, sizeof(path) - 1);
+	if (len > 0)
+	{
+		path[len] = 0;
+		unsigned long bits[KEY_MAX / (8 * sizeof(unsigned long)) + 1];
+		memset(bits, 0, sizeof(bits));
+		if (!strncmp(path, "/dev/input/event", 16) && ioctl((int)id, EVIOCGBIT(EV_KEY, sizeof(bits)), bits) >= 0)
+		{
+			for (unsigned k = KEY_Q; k <= KEY_P && full; k++)
+				full = has_key(bits, k);
+			for (unsigned k = KEY_A; k <= KEY_L && full; k++)
+				full = has_key(bits, k);
+			for (unsigned k = KEY_Z; k <= KEY_M && full; k++)
+				full = has_key(bits, k);
+			full = full && has_key(bits, KEY_SPACE) && has_key(bits, KEY_LEFTSHIFT);
+			hal_info("GLFB::%s: %s is %s\n", __func__, path, full ? "a keyboard" : "a remote control");
+		}
+	}
+	mFullKeyboard[id] = full;
+	return full;
 }
 
 void GLFbPC::termWrite(uint32_t code, uint32_t unicode, uint32_t mods)

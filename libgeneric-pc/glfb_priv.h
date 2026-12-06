@@ -179,6 +179,11 @@ class GLFbPC
 		std::map<SDL_Scancode, int> mHeld;
 		SDL_Scancode mTextScan; /* the key whose character comes as text input next */
 		bool mTextRepeat;
+		/* whether a keyboard has letters, so its keys are typed rather than
+		 * those of a remote control */
+		std::map<SDL_KeyboardID, bool> mFullKeyboard;
+		bool fullKeyboard(SDL_KeyboardID id);
+		bool mTextToTerm; /* the text of the last key goes to the terminal */
 		void termKey(const SDL_KeyboardEvent &key);
 		void termText(const char *text);
 		void termWrite(uint32_t code, uint32_t unicode, uint32_t mods);
