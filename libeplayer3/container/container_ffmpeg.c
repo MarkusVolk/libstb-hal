@@ -2080,13 +2080,18 @@ static int32_t interrupt_cb(void *ctx)
 	PlaybackHandler_t *p = (PlaybackHandler_t *)ctx;
 	if (p->abortRequested || PlaybackDieNow(0))
 		return 1;
-	if (p->openStartTimeUs > 0 && p->httpTimeout > 0)
+	/* The open and the probe each have openTimeout as a whole. It is not
+	 * httpTimeout: that one bounds a single HTTP request (avio timeout)
+	 * and catches a server that does not answer, while an HLS open makes
+	 * several requests (master and variant playlist, first segments) and
+	 * takes longer than one of them from a slow server that does answer. */
+	if (p->openStartTimeUs > 0 && p->openTimeout > 0)
 	{
 		int64_t elapsed_us = av_gettime() - p->openStartTimeUs;
-		if (elapsed_us > (int64_t)p->httpTimeout * 1000)
+		if (elapsed_us > (int64_t)p->openTimeout * 1000)
 		{
 			ffmpeg_err("interrupt_cb: open/probe timeout after %" PRId64 " ms (limit %u ms)\n",
-				elapsed_us / 1000, p->httpTimeout);
+				elapsed_us / 1000, p->openTimeout);
 			return 1;
 		}
 	}
