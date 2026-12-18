@@ -425,6 +425,10 @@ cMpvEngine::cMpvEngine()
 	mpv_set_option_string(h, "deinterlace", "auto");
 	mpv_set_option_string(h, "demuxer-max-bytes", "64MiB");
 	mpv_set_option_string(h, "demuxer-max-back-bytes", "16MiB");
+	/* HLS: take segments whatever their names end in, and ask again for one
+	 * that failed instead of leaving it out */
+	mpv_set_option_string(h, "demuxer-lavf-o",
+		"allowed_extensions=ALL,allowed_segment_extensions=ALL,extension_picky=0,seg_max_retry=3");
 	mpv_set_option_string(h, "audio-client-name", "neutrino");
 	mpv_set_option_string(h, "sub-auto", "fuzzy");
 	mpv_set_option_string(h, "volume-max", "100");

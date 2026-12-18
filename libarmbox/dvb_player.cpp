@@ -303,6 +303,12 @@ int cDvbPlayer::openStream(AVFormatContext *&fmt, const std::string &url)
 		headers += mHeaderFields[i] + "\r\n";
 	if (!headers.empty())
 		av_dict_set(&opts, "headers", headers.c_str(), 0);
+	/* HLS: take segments whatever their names end in, and ask again for one
+	 * that failed instead of leaving it out */
+	av_dict_set(&opts, "allowed_extensions", "ALL", 0);
+	av_dict_set(&opts, "allowed_segment_extensions", "ALL", 0);
+	av_dict_set(&opts, "extension_picky", "0", 0);
+	av_dict_set(&opts, "seg_max_retry", "3", 0);
 
 	int ret = avformat_open_input(&fmt, url.c_str(), NULL, &opts);
 	av_dict_free(&opts);
