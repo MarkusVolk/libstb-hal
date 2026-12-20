@@ -1468,6 +1468,35 @@ bool cMpvEngine::livePause(bool on)
 	return true;
 }
 
+bool cMpvEngine::liveCatchUp()
+{
+	mLiveLock.lock();
+	bool live = (mOwner == OWNER_LIVE);
+	bool held = mLivePaused;
+	if (live)
+	{
+		mLiveTarget = 0.5;
+		mLivePaused = false;
+	}
+	mLiveLock.unlock();
+	if (!live)
+		return false;
+
+	double buffered = 0;
+	getDouble("demuxer-cache-duration", buffered);
+	hal_info("%s: %.1f s behind%s\n", __func__, buffered, held ? ", held" : "");
+	if (buffered > 1.0)
+	{
+		char by[32];
+		snprintf(by, sizeof(by), "%.3f", buffered - 0.5);
+		const char *cmd[] = { "seek", by, "relative", NULL };
+		mpv_command_async(mpv, 0, cmd);
+	}
+	if (held)
+		setFlag("pause", false);
+	return true;
+}
+
 int cMpvEngine::liveBufferedMs()
 {
 	double buffered = 0;

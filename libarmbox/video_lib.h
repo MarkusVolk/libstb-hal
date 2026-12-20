@@ -273,6 +273,8 @@ class cVideo
 		/* the decoder holds the live picture; nothing is buffered, the
 		 * timeshift goes on from there */
 		bool LivePause(bool on);
+		/* nothing is buffered: the newest picture is where it plays on */
+		bool LiveCatchUp(void) { return LivePause(false); }
 		int LiveBufferedMs(void) { return 0; }
 		/* keep the picture shown over a change of the decoder's source,
 		 * whatever zap mode is set; off: the zap mode set again */

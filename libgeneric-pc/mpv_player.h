@@ -158,6 +158,8 @@ class cMpvEngine : public OpenThreads::Thread
 		/* hold the picture of a live session while it reads on into its
 		 * buffer; playing on keeps the delay that built up */
 		bool livePause(bool on);
+		/* drop that delay: play on at the newest of what was read */
+		bool liveCatchUp();
 		int liveBufferedMs();
 		/* presentation time of what is played, in 90 kHz units as in the stream */
 		int64_t livePts();

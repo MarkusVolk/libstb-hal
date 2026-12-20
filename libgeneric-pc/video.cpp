@@ -1488,6 +1488,12 @@ bool cVideo::LivePause(bool on)
 	return engine && engine->livePause(on);
 }
 
+bool cVideo::LiveCatchUp(void)
+{
+	cMpvEngine *engine = HAL_live_mpv ? cMpvEngine::getInstance() : NULL;
+	return engine && engine->liveCatchUp();
+}
+
 int cVideo::LiveBufferedMs(void)
 {
 	cMpvEngine *engine = HAL_live_mpv ? cMpvEngine::getInstance() : NULL;
