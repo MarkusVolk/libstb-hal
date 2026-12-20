@@ -34,7 +34,7 @@ class cPlayback
 		playmode_t pm;
 		std::string fn_ts;
 		std::string fn_xml;
-		off64_t last_size;
+		int64_t begun_ms; /* when what is in fn_ts began, 0 until mpv gave its duration */
 		int init_jump;
 		int abort_gen;	/* the engine's abort generation at Open() */
 		/* a stream with Widevine: the license for the next Start(), and

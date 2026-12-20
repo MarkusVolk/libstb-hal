@@ -19,6 +19,7 @@
 
 #include "config.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
@@ -56,7 +57,7 @@ cPlayback::cPlayback(int)
 	mSubtitleStream = -1;
 	mTeletextStream = -1;
 	pm = PLAYMODE_FILE;
-	last_size = 0;
+	begun_ms = 0;
 	init_jump = -1;
 	abort_gen = -1;
 	trick_active = false;
@@ -80,7 +81,7 @@ bool cPlayback::Open(playmode_t PlayMode)
 	pm = PlayMode;
 	fn_ts = "";
 	fn_xml = "";
-	last_size = 0;
+	begun_ms = 0;
 	init_jump = -1;
 	abort_gen = engine ? engine->abortGeneration() : 0;
 	drm_license_url.clear();
@@ -180,6 +181,15 @@ bool cPlayback::SetDrm(const std::string &license_url, const std::string &licens
 #endif
 }
 
+/* when a file was written to last, 0 without the file */
+static int64_t writtenMs(const std::string &file)
+{
+	struct stat64 s;
+	if (stat64(file.c_str(), &s))
+		return 0;
+	return (int64_t)s.st_mtim.tv_sec * 1000 + s.st_mtim.tv_nsec / 1000000;
+}
+
 bool cPlayback::Start(std::string filename, std::string headers, std::string filename2)
 {
 	return Start((char *)filename.c_str(), 0, 0, 0, 0, 0, headers, filename2);
@@ -204,9 +214,6 @@ bool cPlayback::Start(char *filename, int /*vpid*/, int /*vtype*/, int apid, int
 		/* a recording that may still be growing */
 		fn_ts = file;
 		fn_xml = file.substr(0, file.size() - 2) + "xml";
-		struct stat64 s;
-		if (!stat64(fn_ts.c_str(), &s))
-			last_size = s.st_size;
 		url = "appending://" + file;
 	}
 
@@ -501,36 +508,32 @@ bool cPlayback::GetPosition(int &position, int &duration, bool isWebChannel)
 	if (!engine)
 		return false;
 
-	/* a recording in progress grows while it is played, take its
-	 * duration from the file times as the hardware boxes do */
-	if (pm == PLAYMODE_TS && !fn_ts.empty())
-	{
-		struct stat64 s;
-		if (!stat64(fn_ts.c_str(), &s))
-		{
-			if (!playing || last_size != s.st_size)
-			{
-				last_size = s.st_size;
-				time_t curr_time = s.st_mtime;
-				if (!stat64(fn_xml.c_str(), &s))
-				{
-					duration = (curr_time - s.st_mtime) * 1000;
-					if (!playing)
-						return true;
-				}
-			}
-		}
-	}
+	/* a recording in progress grows while it is played; until the player
+	 * knows its duration it comes from the file times */
+	int64_t written = fn_ts.empty() ? 0 : writtenMs(fn_ts);
+	int64_t noted = written ? writtenMs(fn_xml) : 0;
+	if (noted)
+		duration = (int)(written - noted);
 
 	if (!playing)
-		return false;
+		return noted != 0;
 
 	double pos = 0, dur = 0;
 	engine->getDouble("time-pos", pos);
 	position = (int)(pos * 1000);
 	if (engine->getDouble("duration", dur))
+	{
 		duration = (int)(dur * 1000);
-	else if (pm != PLAYMODE_TS || fn_ts.empty())
+		/* mpv knows the end of the file as it was when it opened it and
+		 * what it has read since, not what was written meanwhile */
+		if (written)
+		{
+			if (!begun_ms)
+				begun_ms = written - duration;
+			duration = std::max(duration, (int)(written - begun_ms));
+		}
+	}
+	else if (!noted)
 		duration = 0;
 #if HAVE_WIDEVINE
 	if (!cenc_url.empty())
