@@ -209,9 +209,12 @@ bool cPlayback::Start(char *filename, int /*vpid*/, int /*vtype*/, int apid, int
 		file = file.substr(7);
 		url = file;
 	}
-	if (pm == PLAYMODE_TS && !isHTTP && file.size() > 3 && file.compare(file.size() - 3, 3, ".ts") == 0)
+	/* the timeshift, or a recording that was written to a moment ago */
+	int64_t age = (int64_t)time(NULL) * 1000 - writtenMs(file);
+	if (!isHTTP && file.size() > 3 && file.compare(file.size() - 3, 3, ".ts") == 0
+	    && (pm == PLAYMODE_TS || (age > -10000 && age < 10000)))
 	{
-		/* a recording that may still be growing */
+		/* it may still be growing */
 		fn_ts = file;
 		fn_xml = file.substr(0, file.size() - 2) + "xml";
 		url = "appending://" + file;
