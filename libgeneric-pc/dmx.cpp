@@ -626,6 +626,10 @@ bool cDemux::addPid(unsigned short Pid)
 	}
 	if (fd == -1)
 		hal_info("%s bucketfd not yet opened? pid=%hx\n", __FUNCTION__, Pid);
+	/* a PCR on an audio PID comes twice, its packets must not */
+	for (std::vector<pes_pids>::const_iterator i = pesfds.begin(); i != pesfds.end(); ++i)
+		if ((*i).pid == Pid)
+			return true;
 	pfd.fd = fd; /* dummy */
 	pfd.pid = Pid;
 	pesfds.push_back(pfd);
@@ -654,7 +658,7 @@ void cDemux::removePid(unsigned short Pid)
 			hal_debug("removePid: removing demux fd %d pid 0x%04x\n", fd, Pid);
 			if (pdata && PRIV->file)
 				tsfile_remove_pid(PRIV->file, Pid);
-			else if (ioctl(fd, DMX_REMOVE_PID, Pid) < 0)
+			else if (ioctl(fd, DMX_REMOVE_PID, &Pid) < 0)
 				hal_info("%s: (DMX_REMOVE_PID, 0x%04hx): %m\n", __func__, Pid);
 			pesfds.erase(i);
 			return; /* TODO: what if the same PID is there multiple times */
