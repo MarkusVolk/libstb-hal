@@ -179,6 +179,7 @@ class cMpvEngine : public OpenThreads::Thread
 		void liveStart(const LiveParams &p);
 		void liveStop();
 		void renderBlock();
+		void waitForStops();
 		bool loadFile(const char *url, const char *options, int64_t *entry = NULL);
 
 		OpenThreads::Mutex mLoadLock;

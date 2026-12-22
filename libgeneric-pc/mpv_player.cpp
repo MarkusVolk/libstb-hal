@@ -855,10 +855,7 @@ bool cMpvEngine::load(const std::string &url, const std::vector<std::string> &he
 	mLiveSerial++;
 	mLiveSpeed = 1.0;
 	mLiveLock.unlock();
-	/* mpv runs what it is asked directly, as from here on, ahead of what
-	 * was queued for it: the stop of live TV must be through first */
-	for (int i = 0; i < 200 && mStopsQueued > 0; i++)
-		usleep(10000);
+	waitForStops();
 	setDouble("speed", 1.0);
 	mStateLock.lock();
 	mLoaded = false;
@@ -961,6 +958,15 @@ bool cMpvEngine::renderBegin()
 void cMpvEngine::renderEnd()
 {
 	mRenderLock.unlock();
+}
+
+/* mpv runs what it is asked directly ahead of what was queued for it: the
+ * stop of live TV must be through before the next file is loaded, it would
+ * end that one otherwise */
+void cMpvEngine::waitForStops()
+{
+	for (int i = 0; i < 200 && mStopsQueued > 0; i++)
+		usleep(10000);
 }
 
 /* "loadfile <url> replace", with the frames of what is replaced locked out;
@@ -1400,6 +1406,7 @@ void cMpvEngine::liveStart(const LiveParams &p)
 		"audio-pitch-correction=no";	/* the clock is tuned by fractions of a percent */
 	char url[32];
 	snprintf(url, sizeof(url), LIVE_PROTOCOL "://%d", serial);
+	waitForStops();
 	loadFile(url, options);
 }
 
