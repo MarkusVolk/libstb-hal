@@ -26,6 +26,9 @@
 #include <map>
 #include <sys/stat.h>
 #include <time.h>
+extern "C" {
+#include <libavcodec/avcodec.h>
+}
 
 #include "playback_hal.h"
 #include "mpv_player.h"
@@ -698,6 +701,13 @@ void cPlayback::FindAllPids(uint16_t *apids, unsigned short *ac3flags, uint16_t 
 	*numpida = n;
 }
 
+/* teletext, for one, only has a decoder where FFmpeg was built with libzvbi */
+static bool canDecode(const std::string &codec)
+{
+	const AVCodecDescriptor *d = avcodec_descriptor_get_by_name(codec.c_str());
+	return !d || avcodec_find_decoder(d->id);
+}
+
 void cPlayback::FindAllSubs(int *pids, unsigned int *supported, unsigned int *numpida, std::string *language)
 {
 	*numpida = 0;
@@ -711,7 +721,7 @@ void cPlayback::FindAllSubs(int *pids, unsigned int *supported, unsigned int *nu
 		if (tracks[i].type != "sub")
 			continue;
 		pids[n] = (int)tracks[i].id;
-		supported[n] = 1;
+		supported[n] = canDecode(tracks[i].codec);
 		language[n] = trackLanguage(tracks[i]);
 		n++;
 	}
