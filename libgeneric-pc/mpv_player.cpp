@@ -456,6 +456,8 @@ cMpvEngine::cMpvEngine()
 	mpv_observe_property(h, 8, "track-list", MPV_FORMAT_NONE);
 	mpv_observe_property(h, 9, "video-frame-info/interlaced", MPV_FORMAT_FLAG);
 	mpv_observe_property(h, 10, "video-frame-info/tff", MPV_FORMAT_FLAG);
+	mpv_observe_property(h, 11, "sub-start", MPV_FORMAT_DOUBLE);
+	mpv_observe_property(h, 12, "sub-visibility", MPV_FORMAT_NONE);
 	r = mpv_stream_cb_add_ro(h, LIVE_PROTOCOL, this, live_open);
 	if (r < 0)
 		hal_info("%s: no live TV, mpv_stream_cb_add_ro: %s\n", __func__, mpv_error_string(r));
@@ -588,6 +590,13 @@ void cMpvEngine::handleEvent(mpv_event *ev)
 					mVideo.tff = on;
 				mVideoLock.unlock();
 			}
+			else if (ev->reply_userdata == 11)
+			{
+				mSubtitleShown = p->format == MPV_FORMAT_DOUBLE;
+				mSubtitleChanges++;
+			}
+			else if (ev->reply_userdata == 12)
+				mSubtitleChanges++;
 			break;
 		}
 		default:

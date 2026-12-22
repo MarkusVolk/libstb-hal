@@ -140,6 +140,9 @@ class cMpvEngine : public OpenThreads::Thread
 
 		/* cached by the event thread, read by the GL thread */
 		VideoParams getVideoParams();
+		/* a subtitle is on the screen, and how often that has changed */
+		bool subtitleShown() const { return mSubtitleShown; }
+		unsigned subtitleChanges() const { return mSubtitleChanges; }
 		/* the event thread calls wake(ctx) when the video comes or goes */
 		void setVideoWake(void (*wake)(void *), void *ctx);
 		/* The GL thread brackets every mpv_render_context_render() with these.
@@ -220,6 +223,8 @@ class cMpvEngine : public OpenThreads::Thread
 		int64_t mStateEnded;
 		bool mAborted;
 		int mAbortGen;
+		std::atomic<bool> mSubtitleShown{false};
+		std::atomic<unsigned> mSubtitleChanges{0};
 		std::atomic<int> mStopsQueued;	/* stops of live TV that mpv has not run yet */
 		bool mEof;
 		bool mIdle;

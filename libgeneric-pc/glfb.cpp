@@ -390,6 +390,11 @@ GLFbPC::GLFbPC(int x, int y, std::vector<unsigned char> &buf): mReInit(true), mS
 	mContext = NULL;
 	mPlaneReq = NULL;
 	mPlaneFbo = mPlaneTex = 0;
+	mSubFbo = mSubTex = 0;
+	mSubShown = false;
+	mSubSeen = 0;
+	mSubFrames = 0;
+	mSubW = mSubH = 0;
 	mModeW = mModeH = 0;
 	mOsdSum = 0;
 	mPlaneRedraw = 1;
@@ -761,6 +766,7 @@ void GLFbPC::offerDisplayModes()
 void GLFbPC::releaseDisplay()
 {
 	teardownRender();
+	dropSubtitles();
 	if (mPlaneFbo)
 		glDeleteFramebuffers(1, &mPlaneFbo);
 	if (mPlaneTex)
@@ -1835,6 +1841,7 @@ void GLFbPC::render()
 		glClearColor(0.0, 0.0, 0.0, mDim / 100.0f);
 		glClear(GL_COLOR_BUFFER_BIT);
 		glClearColor(0.0, 0.0, 0.0, 1.0);
+		drawSubtitles();
 		drawOSD();
 		if (mClipOn)
 			glDisable(GL_SCISSOR_TEST);
@@ -2580,6 +2587,27 @@ bool GLFbPC::renderPlane(cMpvEngine *engine)
 	 * placed in the display mode's: a window that its own plane scales up
 	 * is smaller than that */
 	mpv_opengl_fbo fbo = { (int)mPlaneFbo, mModeW > 0 ? mModeW : w, mModeH > 0 ? mModeH : h, 0 };
+	/* the subtitle belongs to this frame or to one of the next */
+	unsigned changes = engine->subtitleChanges();
+	if (changes != mSubSeen)
+	{
+		mSubSeen = changes;
+		mSubFrames = 3;
+	}
+	bool subtitles = false;
+	if (mSubFrames > 0)
+	{
+		mSubFrames--;
+		subtitles = engine->subtitleShown() && subtitleTarget(fbo.w, fbo.h);
+		if (subtitles)
+			fbo.fbo = mSubFbo;
+		if (subtitles || mSubShown)
+		{
+			mPlaneRedraw = std::max(mPlaneRedraw, 1);
+			mState.blit = true;
+		}
+		mSubShown = subtitles;
+	}
 	/* mpv would wait for the frame's time and the commit for the vblank
 	 * after it, a frame late; the vblank alone keeps the time */
 	int block = 0;
@@ -3228,6 +3256,52 @@ void GLFbPC::drawOSD()
 	glBindTexture(GL_TEXTURE_2D, mState.osdtex);
 	drawSquare(1.0, -100);
 	glDisable(GL_SCISSOR_TEST);
+}
+
+/* what mpv has drawn over the video on the plane, multiplied with its alpha */
+void GLFbPC::drawSubtitles()
+{
+	if (!mSubShown)
+		return;
+	glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+	useProgram(false);
+	glBindTexture(GL_TEXTURE_2D, mSubTex);
+	drawSquare(1.0, -100);
+	glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+}
+
+void GLFbPC::dropSubtitles()
+{
+	if (mSubFbo)
+		glDeleteFramebuffers(1, &mSubFbo);
+	if (mSubTex)
+		glDeleteTextures(1, &mSubTex);
+	mSubFbo = mSubTex = 0;
+	mSubShown = false;
+}
+
+bool GLFbPC::subtitleTarget(int w, int h)
+{
+	if (mSubFbo && w == mSubW && h == mSubH)
+		return true;
+	dropSubtitles();
+	mSubW = w;
+	mSubH = h;
+	glGenFramebuffers(1, &mSubFbo);
+	glGenTextures(1, &mSubTex);
+	glBindTexture(GL_TEXTURE_2D, mSubTex);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glBindFramebuffer(GL_FRAMEBUFFER, mSubFbo);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, mSubTex, 0);
+	bool ok = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	if (!ok)
+		dropSubtitles();
+	return ok;
 }
 
 /* the video fills the viewport as it is: mpv can draw it there itself. It

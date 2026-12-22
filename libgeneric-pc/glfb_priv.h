@@ -226,6 +226,18 @@ class GLFbPC
 		struct _drmModeAtomicReq *mPlaneReq; /* mpv adds the plane's properties here */
 		GLuint mPlaneFbo; /* mpv wants a target, only the size it is told matters */
 		GLuint mPlaneTex;
+		/* with the video on the plane, the subtitles mpv draws; only drawn
+		 * anew when another one is shown */
+		GLuint mSubFbo;
+		GLuint mSubTex;
+		int mSubW;
+		int mSubH;
+		bool mSubShown;
+		unsigned mSubSeen; /* the engine's count of changes */
+		int mSubFrames; /* that many frames still draw them */
+		bool subtitleTarget(int w, int h);
+		void dropSubtitles();
+		void drawSubtitles();
 		int mModeW; /* the display mode, which a scaled window is smaller than */
 		int mModeH;
 		double mMargins[4];
