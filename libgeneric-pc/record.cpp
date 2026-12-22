@@ -77,9 +77,13 @@ bool cRecord::Start(int fd, unsigned short vpid, unsigned short *apids, int nump
 		dmx = NULL;
 		return false;
 	}
+	/* radio has no video; PID 0 would be the PAT of the whole multiplex */
+	i = 0;
+	if (vpid == 0 && numpids > 0)
+		vpid = apids[i++];
 	dmx->pesFilter(vpid);
 
-	for (i = 0; i < numpids; i++)
+	for (; i < numpids; i++)
 		dmx->addPid(apids[i]);
 
 	file_fd = fd;
@@ -300,8 +304,8 @@ void cRecord::RecordThread()
 				full_since = monotonic_ms();
 			}
 			overflow = true;
-			if (!(overflow_count % 10))
-				hal_info("%s: buffer full! Overflow? (%d)\n", __func__, ++overflow_count);
+			if (!(overflow_count++ % 20))
+				hal_info("%s: buffer full! Overflow? (%d)\n", __func__, overflow_count);
 		}
 		r = 0;
 		if (queued_aio)
@@ -310,6 +314,13 @@ void cRecord::RecordThread()
 			if (r == EINPROGRESS)
 			{
 				hal_debug("%s: aio in progress, free: %d\n", __func__, bufsize - buf_pos);
+				/* nothing to read into either: wait for the write */
+				if (overflow)
+				{
+					const struct aiocb *list[1] = { &a };
+					const struct timespec wait = { 0, 50000000 };
+					aio_suspend(list, 1, &wait);
+				}
 				continue;
 			}
 			int aio_err = r; /* the errno of the finished write */
