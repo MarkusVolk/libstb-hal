@@ -2183,6 +2183,8 @@ bool GLFbPC::setSource(int fd)
 		return true;
 	if (mSourceFd < 0)
 		return false;
+	/* nobody sees the OSD meanwhile */
+	dropPages(*osd_buf);
 	mSourceThread = std::thread(&GLFbPC::sourceReader, this, fd);
 	return true;
 }
