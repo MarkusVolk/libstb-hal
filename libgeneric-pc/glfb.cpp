@@ -41,6 +41,7 @@
 #include <linux/input.h>
 #include <linux/videodev2.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <sys/socket.h>
 #include <climits>
 #include <algorithm>
@@ -787,6 +788,22 @@ void GLFbPC::releaseDisplay()
 	SDL_QuitSubSystem(SDL_INIT_GAMEPAD | SDL_INIT_VIDEO);
 }
 
+/* Clears the buffer by giving its pages back: only what is drawn on takes
+ * memory again, and a 720p OSD needs a quarter of the room for the largest. */
+static void dropPages(std::vector<unsigned char> &buf)
+{
+	const uintptr_t page = sysconf(_SC_PAGESIZE);
+	const uintptr_t begin = (uintptr_t)buf.data(), end = begin + buf.size();
+	const uintptr_t first = (begin + page - 1) & ~(page - 1), last = end & ~(page - 1);
+	if (last <= first || madvise((void *)first, last - first, MADV_DONTNEED))
+	{
+		std::fill(buf.begin(), buf.end(), 0);
+		return;
+	}
+	memset((void *)begin, 0, first - begin);
+	memset((void *)last, 0, end - last);
+}
+
 void GLFramebuffer::run()
 {
 	int x = glfb_priv->mState.width;
@@ -797,6 +814,7 @@ void GLFramebuffer::run()
 	/* room for the largest OSD, see setOSDResolution() */
 	int fbmem = (x > 1920 ? x : 1920) * (y > 1080 ? y : 1080) * 4 * 2;
 	osd_buf.resize(fbmem);
+	dropPages(osd_buf);
 	hal_info("GLFB: OSD buffer set to %d bytes at 0x%p\n", fbmem, osd_buf.data());
 	{
 		std::lock_guard<std::mutex> lk(glfb_priv->mStateMutex);
@@ -866,6 +884,8 @@ void GLFramebuffer::suspend()
 	glfb_priv->mSuspendReq = true;
 	glfb_priv->wake();
 	glfb_priv->mStateCond.wait(lk, [] { return glfb_priv->mSuspended || glfb_priv->mShutDown; });
+	if (glfb_priv->mSuspended)
+		dropPages(osd_buf);
 }
 
 void GLFramebuffer::resume()

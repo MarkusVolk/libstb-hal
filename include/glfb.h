@@ -45,7 +45,7 @@ class GLFramebuffer : public OpenThreads::Thread
 		 * instead of sending remote control keys */
 		void setTerminalFd(int fd);
 		/* gives the display and the input devices away to another program
-		 * and takes them back; the OSD buffer stays */
+		 * and takes them back; the OSD buffer stays where it is, but empty */
 		void suspend();
 		void resume();
 		/* shows the pictures of another program in place of the OSD until
