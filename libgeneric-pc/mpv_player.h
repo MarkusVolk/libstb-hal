@@ -140,6 +140,8 @@ class cMpvEngine : public OpenThreads::Thread
 
 		/* cached by the event thread, read by the GL thread */
 		VideoParams getVideoParams();
+		/* the picture waits for its sound */
+		bool isHeld();
 		/* a subtitle is on the screen, and how often that has changed */
 		bool subtitleShown() const { return mSubtitleShown; }
 		unsigned subtitleChanges() const { return mSubtitleChanges; }
@@ -183,13 +185,16 @@ class cMpvEngine : public OpenThreads::Thread
 		void liveStop();
 		void renderBlock();
 		void waitForStops();
-		bool loadFile(const char *url, const char *options, int64_t *entry = NULL);
+		bool loadFile(const char *url, const char *options, int64_t *entry = NULL, bool hold = false);
+		bool mayDraw() const;
 
 		OpenThreads::Mutex mLoadLock;
 		OpenThreads::Mutex mRenderLock;
 		int64_t mWantEntry;	/* playlist entry that was asked for last, 0: none */
 		int64_t mStartedEntry;
 		int64_t mLoadedEntry;
+		int64_t mRunningEntry;	/* its picture and sound have started together */
+		bool mHold;		/* draw the wanted entry only once it is running */
 		void liveClock(double buffered);
 		void liveReport();
 

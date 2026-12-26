@@ -1820,6 +1820,8 @@ void GLFbPC::render()
 				params[1].type = MPV_RENDER_PARAM_INVALID;
 				params[1].data = NULL;
 				mpv_render_context_render(mRender, params);
+				/* or mpv waits for it before the next frame */
+				mpv_render_context_report_swap(mRender);
 			}
 			if (engine)
 				engine->renderEnd();
@@ -1999,9 +2001,9 @@ void GLFbPC::render()
 	uint64_t t_video = SDL_GetTicksNS();
 	/* on a screen that stretches the window, mpv narrows the picture by as
 	 * much; the GL quad crops it as it does any other */
-	if (mPar != 1.0 || mFit[0] != 0 || mFit[1] != 0)
+	if (vp.valid && (mPar != 1.0 || mFit[0] != 0 || mFit[1] != 0))
 	{
-		double fit[2] = { 0, (mPar != 1.0 && vp.valid && vp.dar > 0) ? vp.dar / mPar : 0 };
+		double fit[2] = { 0, (mPar != 1.0 && vp.dar > 0) ? vp.dar / mPar : 0 };
 		setVideoFit(engine, fit);
 	}
 	if (mVideoValid)

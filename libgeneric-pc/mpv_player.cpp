@@ -385,7 +385,7 @@ void cMpvEngine::shutdown()
 }
 
 cMpvEngine::cMpvEngine()
-	: mWantEntry(0), mStartedEntry(0), mLoadedEntry(0),
+	: mWantEntry(0), mStartedEntry(0), mLoadedEntry(0), mRunningEntry(0), mHold(false),
 	  mOwner(OWNER_NONE), mLiveSerial(0),
 	  mLiveVideoOn(false), mLiveAudioOn(false), mLiveSpeed(1.0), mLiveTarget(0.5), mLivePaused(false), mLiveClockTime(0), mLiveClockTicks(0), mTimePos(0), mNoDeinterlace(false),
 	  mpv(NULL), mQuit(false), mLoaded(false), mFailed(false), mStateLoaded(0), mStateEnded(0), mAborted(false), mAbortGen(0), mStopsQueued(0),
@@ -530,6 +530,9 @@ void cMpvEngine::handleEvent(mpv_event *ev)
 				mStopsQueued--;
 			break;
 		case MPV_EVENT_PLAYBACK_RESTART:
+			mRenderLock.lock();
+			mRunningEntry = mStartedEntry;
+			mRenderLock.unlock();
 			liveReport();
 			break;
 		case MPV_EVENT_LOG_MESSAGE:
@@ -961,7 +964,18 @@ void cMpvEngine::renderBlock()
 bool cMpvEngine::renderBegin()
 {
 	mRenderLock.lock();
-	return mWantEntry > 0 && mLoadedEntry == mWantEntry;
+	return mayDraw();
+}
+
+bool cMpvEngine::mayDraw() const
+{
+	return mWantEntry > 0 && mLoadedEntry == mWantEntry && (!mHold || mRunningEntry == mWantEntry);
+}
+
+bool cMpvEngine::isHeld()
+{
+	OpenThreads::ScopedLock<OpenThreads::Mutex> lock(mRenderLock);
+	return !mayDraw();
 }
 
 void cMpvEngine::renderEnd()
@@ -980,7 +994,7 @@ void cMpvEngine::waitForStops()
 
 /* "loadfile <url> replace", with the frames of what is replaced locked out;
  * one at a time, so that mWantEntry ends up as the entry loaded last */
-bool cMpvEngine::loadFile(const char *url, const char *options, int64_t *entry_out)
+bool cMpvEngine::loadFile(const char *url, const char *options, int64_t *entry_out, bool hold)
 {
 	OpenThreads::ScopedLock<OpenThreads::Mutex> lock(mLoadLock);
 	tracksChanged();
@@ -997,6 +1011,7 @@ bool cMpvEngine::loadFile(const char *url, const char *options, int64_t *entry_o
 	mpv_free_node_contents(&res);
 	mRenderLock.lock();
 	mWantEntry = entry;
+	mHold = hold;
 	mRenderLock.unlock();
 	if (entry_out)
 		*entry_out = entry;
@@ -1416,7 +1431,9 @@ void cMpvEngine::liveStart(const LiveParams &p)
 	char url[32];
 	snprintf(url, sizeof(url), LIVE_PROTOCOL "://%d", serial);
 	waitForStops();
-	loadFile(url, options);
+	/* a sender is ahead with the picture: the first one would stand still
+	 * until its sound has come */
+	loadFile(url, options, NULL, true);
 }
 
 void cMpvEngine::liveStop()

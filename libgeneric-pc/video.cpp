@@ -236,6 +236,8 @@ void cVideo::liveInfo(void)
 	vp.valid = false;
 	if (engine)
 		vp = engine->getVideoParams();
+	if (vp.valid && engine->isHeld())
+		vp.valid = false;
 	dec_w = vp.valid ? vp.sw : 0;
 	dec_h = vp.valid ? vp.sh : 0;
 	dec_r = vp.valid ? (int)(vp.fps + 0.01) : 0;
