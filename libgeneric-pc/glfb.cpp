@@ -1102,6 +1102,27 @@ void GLFbPC::checkConnectors()
 	mEdidMissing = missing;
 }
 
+/* Without a desktop SDL cannot wait: it sleeps for a millisecond and looks at
+ * all input devices, a thousand times a second. Wait for wake() here, and look
+ * at the devices less often. */
+bool GLFbPC::waitEvent(SDL_Event *ev, int timeout)
+{
+	const char *driver = SDL_GetCurrentVideoDriver();
+	if (!driver || strcmp(driver, "kmsdrm"))
+		return SDL_WaitEventTimeout(ev, timeout);
+	const uint64_t end = SDL_GetTicks() + timeout;
+	while (!SDL_PollEvent(ev))
+	{
+		const uint64_t now = SDL_GetTicks();
+		if (now >= end)
+			return false;
+		std::unique_lock<std::mutex> lk(mWakeMutex);
+		mWakeCond.wait_for(lk, std::chrono::milliseconds(std::min<uint64_t>(end - now, 10)), [this] { return mWoken; });
+		mWoken = false;
+	}
+	return true;
+}
+
 void GLFbPC::pollEvents()
 {
 	SDL_Event ev;
@@ -1131,7 +1152,7 @@ void GLFbPC::pollEvents()
 		if (wait < timeout)
 			timeout = wait;
 	}
-	bool got = SDL_WaitEventTimeout(&ev, timeout);
+	bool got = waitEvent(&ev, timeout);
 	padRepeat();
 	checkConnectors();
 	if (!got)
@@ -2458,6 +2479,11 @@ void GLFbPC::wake()
 	SDL_zero(ev);
 	ev.type = mUserEvent;
 	SDL_PushEvent(&ev);
+	{
+		std::lock_guard<std::mutex> lk(mWakeMutex);
+		mWoken = true;
+	}
+	mWakeCond.notify_one();
 }
 
 bool GLFbPC::setupRender()

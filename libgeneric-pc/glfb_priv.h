@@ -145,6 +145,9 @@ class GLFbPC
 		 * condition tells the waiting thread */
 		std::mutex mStateMutex;
 		std::condition_variable mStateCond;
+		std::mutex mWakeMutex;
+		std::condition_variable mWakeCond;
+		bool mWoken = false; /* an event waits, see wake() */
 
 		std::vector<unsigned char> *osd_buf; /* silly bounce buffer */
 
@@ -169,6 +172,7 @@ class GLFbPC
 		void run();
 
 		void render(); /* actual render function */
+		bool waitEvent(SDL_Event *ev, int timeout);
 		void pollEvents(); /* waits for SDL window, keyboard and wakeup events */
 		void checkConnectors(); /* on KMS: reads the EDID again where it is missing */
 		void handleKey(SDL_Keycode key, SDL_Scancode scan = SDL_SCANCODE_UNKNOWN, bool repeat = false, Uint16 raw = 0);
