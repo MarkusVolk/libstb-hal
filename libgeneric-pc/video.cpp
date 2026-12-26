@@ -238,7 +238,7 @@ void cVideo::liveInfo(void)
 		vp = engine->getVideoParams();
 	dec_w = vp.valid ? vp.sw : 0;
 	dec_h = vp.valid ? vp.sh : 0;
-	dec_r = vp.valid ? (int)(engine->videoRate() + 0.01) : 0;
+	dec_r = vp.valid ? (int)(vp.fps + 0.01) : 0;
 }
 
 int cVideo::Start(void *, unsigned short, unsigned short, void *)

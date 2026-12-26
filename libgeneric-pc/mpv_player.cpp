@@ -1399,15 +1399,9 @@ void cMpvEngine::liveStart(const LiveParams &p)
 	setStringList(mpv, "audio-files", none);
 	setStringList(mpv, "http-header-fields", none);
 
-	/* the PMT made in live_psi() names the codecs, and these decoders find the
-	 * rest in the stream: without the probing the picture comes 0.3 s earlier.
-	 * LATM needs it, the track is not found otherwise */
-	bool video_known = p.vpid && (p.vtype == VIDEO_FORMAT_MPEG2 || p.vtype == VIDEO_FORMAT_MPEG4_H264 ||
-				      p.vtype == VIDEO_FORMAT_MPEG4_H265);
-	bool audio_known = p.apid && (p.atype == 0 || p.atype == 1 || p.atype == 0x22); /* AC3, MPEG, EAC3 */
-
-	/* these only hold for the live stream */
-	std::string options =
+	/* these only hold for the live stream, [protocol.tsdmx] in mpv.conf can
+	 * override them per machine */
+	const char *options =
 		"demuxer-lavf-format=mpegts,"
 		"rebase-start-time=no,"		/* time-pos is the PTS of the stream */
 		"keep-open=no,"
@@ -1419,12 +1413,10 @@ void cMpvEngine::liveStart(const LiveParams &p)
 		"video-sync=audio,"
 		"interpolation=no,"
 		"audio-pitch-correction=no";	/* the clock is tuned by fractions of a percent */
-	if (video_known && audio_known)
-		options += ",demuxer-lavf-probe-info=no";
 	char url[32];
 	snprintf(url, sizeof(url), LIVE_PROTOCOL "://%d", serial);
 	waitForStops();
-	loadFile(url, options.c_str());
+	loadFile(url, options);
 }
 
 void cMpvEngine::liveStop()
@@ -1535,23 +1527,6 @@ int64_t cMpvEngine::livePts()
 	if (mOwner != OWNER_LIVE || mTimePos <= 0)
 		return 0;
 	return (int64_t)(mTimePos * 90000.0) & 0x1ffffffffLL;
-}
-
-/* most of live TV is not probed, then nothing but the frames themselves tells the rate */
-double cMpvEngine::videoRate()
-{
-	static const double rates[] = { 24000 / 1001.0, 24, 25, 30000 / 1001.0, 30, 50, 60000 / 1001.0, 60 };
-
-	double fps = getVideoParams().fps;
-	if (fps > 0)
-		return fps;
-	if (!getDouble("estimated-vf-fps", fps) || fps <= 0)
-		return 0;
-	double best = rates[0];
-	for (size_t i = 1; i < sizeof(rates) / sizeof(rates[0]); i++)
-		if (fabs(rates[i] - fps) < fabs(best - fps))
-			best = rates[i];
-	return best;
 }
 
 /* for whoever watches something with the debug output on: is it shown as
