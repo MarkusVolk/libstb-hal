@@ -140,6 +140,7 @@ class cMpvEngine : public OpenThreads::Thread
 
 		/* cached by the event thread, read by the GL thread */
 		VideoParams getVideoParams();
+		double videoRate();
 		/* a subtitle is on the screen, and how often that has changed */
 		bool subtitleShown() const { return mSubtitleShown; }
 		unsigned subtitleChanges() const { return mSubtitleChanges; }
