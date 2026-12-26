@@ -413,6 +413,8 @@ GLFbPC::GLFbPC(int x, int y, std::vector<unsigned char> &buf): mReInit(true), mS
 	mModeChange = false;
 	memset(mLastPig, 0, sizeof(mLastPig));
 	mLastDirect = false;
+	mLastStill = false;
+	mIdleDraws = 0;
 	memset(mPadAxis, 0, sizeof(mPadAxis));
 
 	/* linux framebuffer compat mode */
@@ -1110,6 +1112,7 @@ void GLFbPC::pollEvents()
 			SDL_HideWindow(mWindow);
 		else
 			SDL_ShowWindow(mWindow);
+		mIdleDraws = 0;
 		hal_info("GLFB::%s: window %s\n", __func__, mHidden ? "hidden" : "shown");
 	}
 	/* the software live TV decoder still paces the loop, everything else just waits */
@@ -1605,6 +1608,7 @@ void GLFbPC::render()
 			/* SDL sets the mode while it swaps: the first swap only makes
 			 * its new surfaces, the second one shows a picture again */
 			mPlaneRedraw = 2;
+			mIdleDraws = 0;
 			mReInitLock.lock();
 		}
 	}
@@ -1890,12 +1894,42 @@ void GLFbPC::render()
 		pig[2] = videoDecoder->pig_w;
 		pig[3] = videoDecoder->pig_h;
 	}
-	const bool same = !memcmp(pig, mLastPig, sizeof(pig)) && direct == mLastDirect;
+	const bool still_up = videoDecoder && videoDecoder->stillpicture;
+	const bool same = !memcmp(pig, mLastPig, sizeof(pig)) && direct == mLastDirect && still_up == mLastStill;
 	memcpy(mLastPig, pig, sizeof(pig));
 	mLastDirect = direct;
-	if (mVideoValid && same && !(flags & MPV_RENDER_UPDATE_FRAME) && !mState.blit && !reinit &&
-	    !mVAchanged && !mFramePending)
+	mLastStill = still_up;
+	/* no video, and no still picture that is yet to be shown */
+	const bool no_video = HAL_live_mpv && !mVideoValid && !vp.valid && videoDecoder && videoDecoder->buf_num == 0;
+	bool osd_new = false, osd_known = false;
+	int osd_box[4];
+	if (no_video && mState.blit.exchange(false))
+	{
+		/* a blit that changed nothing is left out, as on the plane */
+		const bool full = mOsdFull;
+		osd_known = takeDamage(osd_box);
+		if (osd_known)
+		{
+			osd_new = osd_box[2] > osd_box[0] && osd_box[3] > osd_box[1];
+			if (osd_new)
+				mOsdSum = 0;
+		}
+		else
+		{
+			const uint64_t sum = osdScan(osd_box);
+			osd_new = full || sum != mOsdSum;
+			mOsdSum = sum;
+		}
+		if (take_dim() || mSourceTex || mPlaneRedraw)
+			osd_new = true;
+	}
+	const bool unchanged = same && !(flags & MPV_RENDER_UPDATE_FRAME) && !mState.blit && !osd_new &&
+			       !reinit && !mVAchanged && !mFramePending;
+	/* A few more swaps after the last change bring every buffer up to date,
+	 * then the GPU can sleep: in standby, on radio, without a picture. */
+	if (unchanged && (mVideoValid || (no_video && mIdleDraws >= 3)))
 		return;
+	mIdleDraws = unchanged && no_video ? mIdleDraws + 1 : 0;
 	if (flags & MPV_RENDER_UPDATE_FRAME)
 	{
 		bool draw = engine && engine->renderBegin();
@@ -1961,14 +1995,21 @@ void GLFbPC::render()
 	}
 	else
 		bltDisplayBuffer(); /* decoded video stream */
-	if (mState.blit.exchange(false))
+	if (osd_new)
+	{
+		if (osd_known)
+			bltOSDDamage(osd_box);
+		else
+			bltOSDBuffer(osd_box);
+	}
+	else if (mState.blit.exchange(false))
 	{
 		/* only blit manually after fb->blit(), this helps to find missed blit() calls */
 		hal_debug("GLFB::%s blit!\n", __func__);
 		int rect[4];
+		mOsdSum = 0;
 		if (takeDamage(rect))
 		{
-			mOsdSum = 0;
 			bltOSDDamage(rect);
 		}
 		else
@@ -2098,6 +2139,8 @@ void GLFbPC::render()
 
 	uint64_t t_draw = SDL_GetTicksNS();
 	SDL_GL_SwapWindow(mWindow);
+	if (mPlaneRedraw)
+		mPlaneRedraw--;
 	sourceDone();
 	uint64_t t_swap = SDL_GetTicksNS();
 	/* a redraw takes a frame along that arrived in the meantime, so mpv is

@@ -200,6 +200,8 @@ class GLFbPC
 		bool mDirect; /* what the log said last about how the video is drawn */
 		int mLastPig[4]; /* what the last picture on the screen was drawn with */
 		bool mLastDirect;
+		bool mLastStill;
+		int mIdleDraws; /* swaps in a row without a picture and without a change */
 		int mOsdW; /* the size the OSD texture has, the GL thread's copy */
 		int mOsdH;
 		bool mOsdResize;
