@@ -83,6 +83,7 @@ class GLFbPC
 					}
 				}
 				mDimBlit = mDimWant.load();
+				mFadeBlit = mFadeWant.load();
 			}
 			mState.blit = true;
 			wake();
@@ -173,6 +174,9 @@ class GLFbPC
 
 		void render(); /* actual render function */
 		bool waitEvent(SDL_Event *ev, int timeout);
+		bool mShown = false; /* there was something to see in the window */
+		bool mStillShown = false; /* a still picture is in its texture */
+		void swapWindow();
 		void pollEvents(); /* waits for SDL window, keyboard and wakeup events */
 		void checkConnectors(); /* on KMS: reads the EDID again where it is missing */
 		void handleKey(SDL_Keycode key, SDL_Scancode scan = SDL_SCANCODE_UNKNOWN, bool repeat = false, Uint16 raw = 0);
@@ -195,6 +199,7 @@ class GLFbPC
 		/* what has changed in the OSD buffer since the GL thread last took it,
 		 * as blit() was told; mDamageAll when anything may have */
 		std::mutex mDamageLock;
+		std::mutex mUploadLock; /* the OSD buffer goes into the texture, or blitFrom() writes to it */
 		int mDamage[4] = { 0, 0, 0, 0 };
 		bool mDamageAll = true;
 		bool takeDamage(int rect[4]);
@@ -214,7 +219,7 @@ class GLFbPC
 		int mWantH;
 		float mWantRate;
 		bool mModeChange;
-		void applyDisplayMode(int w, int h, float rate, const char *who);
+		bool applyDisplayMode(int w, int h, float rate, const char *who);
 		/* the video on a plane of the display controller, below the window
 		 * that then only carries the OSD (Raspberry Pi and other KMS
 		 * hardware that scans DRM PRIME frames itself) */
@@ -342,6 +347,10 @@ class GLFbPC
 		 * the frame that draws the menu, not one before or after it */
 		int mDimBlit = 0;
 		int mDimTaken = 0;
+		std::atomic<int> mFadeWant { 100 }; /* see GLFramebuffer::setFade(); the others as with mDim */
+		int mFadeBlit = 100;
+		int mFadeTaken = 100;
+		int mFade = 100;
 		int mDim; /* what of it is on the screen */
 		bool directVideo(int w, int h);
 		bool renderDirect();

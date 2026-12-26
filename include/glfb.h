@@ -35,6 +35,10 @@ class GLFramebuffer : public OpenThreads::Thread
 		/* the OSD buffer has changed; rect is { x0, y0, x1, y1 } of the part
 		 * that has, in OSD pixels, NULL when that is not known */
 		void blit(const int *rect = NULL);
+		/* the part rect of a picture as large as the OSD goes into the buffer
+		 * and is blitted; unlike a write to the buffer it is never on the
+		 * screen by halves */
+		void blitFrom(const uint32_t *pixels, const int *rect);
 		fb_var_screeninfo getScreenInfo() { return si; }
 		/* another size for the OSD, up to 1920x1080; the buffer stays where it is */
 		bool setOSDResolution(int x, int y);
@@ -56,6 +60,10 @@ class GLFramebuffer : public OpenThreads::Thread
 		/* how dark the video is behind the OSD, 0 to 100, for the menus to
 		 * stand out; it shows with the next blit() */
 		void setDim(int percent);
+		/* how much there is of an OSD that hides all behind it, 0 to 100,
+		 * for it to fade away without being drawn anew; it shows with the
+		 * next blit(), whose rect may be empty */
+		void setFade(int percent);
 
 	private:
 		fb_var_screeninfo si;

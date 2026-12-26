@@ -217,6 +217,21 @@ void GLFramebuffer::blit(const int *rect)
 	glfb_priv->blit(rect);
 }
 
+void GLFramebuffer::blitFrom(const uint32_t *pixels, const int *rect)
+{
+	const int w = si.xres;
+	const int x0 = std::max(rect[0], 0), y0 = std::max(rect[1], 0);
+	const int x1 = std::min(rect[2], w), y1 = std::min(rect[3], (int)si.yres);
+	if (x1 > x0)
+	{
+		std::lock_guard<std::mutex> lock(glfb_priv->mUploadLock);
+		uint32_t *to = (uint32_t *)osd_buf.data();
+		for (int y = y0; y < y1; y++)
+			memcpy(to + (size_t)y * w + x0, pixels + (size_t)y * w + x0, (x1 - x0) * sizeof(*to));
+	}
+	blit(rect);
+}
+
 bool GLFramebuffer::setSource(int fd)
 {
 	return glfb_priv->setSource(fd);
@@ -225,6 +240,11 @@ bool GLFramebuffer::setSource(int fd)
 void GLFramebuffer::setDim(int percent)
 {
 	glfb_priv->mDimWant = std::max(0, std::min(100, percent));
+}
+
+void GLFramebuffer::setFade(int percent)
+{
+	glfb_priv->mFadeWant = std::max(0, std::min(100, percent));
 }
 
 void GLFramebuffer::setTerminalFd(int fd)
@@ -289,8 +309,8 @@ void GLFbPC::setDisplayMode(int w, int h, float rate)
 	wake();
 }
 
-/* only on the GL thread */
-void GLFbPC::applyDisplayMode(int w, int h, float rate, const char *who)
+/* only on the GL thread; false when the window has this mode already */
+bool GLFbPC::applyDisplayMode(int w, int h, float rate, const char *who)
 {
 	SDL_DisplayID display = SDL_GetDisplayForWindow(mWindow);
 	SDL_DisplayMode mode;
@@ -302,9 +322,15 @@ void GLFbPC::applyDisplayMode(int w, int h, float rate, const char *who)
 		const SDL_DisplayMode *desktop = SDL_GetDesktopDisplayMode(display);
 		hal_info("GLFB: no display mode for %dx%d at %.2f Hz (%s), the desktop's instead\n", w, h, rate, who);
 		if (!desktop)
-			return;
+			return true;
 		mode = *desktop;
 	}
+	/* to set it once more would make new surfaces and show an empty one */
+	const SDL_DisplayMode *now = SDL_GetWindowFullscreenMode(mWindow);
+	if (mShown && now && now->w == mode.w && now->h == mode.h &&
+	    now->refresh_rate_numerator == mode.refresh_rate_numerator &&
+	    now->refresh_rate_denominator == mode.refresh_rate_denominator)
+		return false;
 	if (SDL_SetWindowFullscreenMode(mWindow, &mode))
 	{
 		SDL_SyncWindow(mWindow);
@@ -313,6 +339,7 @@ void GLFbPC::applyDisplayMode(int w, int h, float rate, const char *who)
 	}
 	else
 		hal_info("GLFB: display mode %dx%d at %.2f Hz (%s) not set: %s\n", mode.w, mode.h, mode.refresh_rate, who, SDL_GetError());
+	return true;
 }
 
 GLFbPC::GLFbPC(int x, int y, std::vector<unsigned char> &buf): mReInit(true), mShutDown(false), mInitDone(false), mHideReq(false), mHidden(false)
@@ -612,6 +639,9 @@ bool GLFbPC::createDisplay()
 			hal_info("GLFB: SDL_Init failed: %s\n", SDL_GetError());
 		return false;
 	}
+	/* before there is a window, or the pointer is on the display for a moment */
+	if (mFullscreen)
+		SDL_HideCursor();
 	/* where the platform reads the remote itself, SDL's keys and gamepads
 	 * stay unused; else gamepads are opened as they show up, see pollEvents() */
 	mPlatformInput = platform_input_start([this](int code, int value) { sendKey(code, value); });
@@ -1625,11 +1655,13 @@ void GLFbPC::render()
 			const int w = mWantW, h = mWantH;
 			const float rate = mWantRate;
 			mReInitLock.unlock();
-			applyDisplayMode(w, h, rate, "the video system");
-			/* SDL sets the mode while it swaps: the first swap only makes
-			 * its new surfaces, the second one shows a picture again */
-			mPlaneRedraw = 2;
-			mIdleDraws = 0;
+			if (applyDisplayMode(w, h, rate, "the video system"))
+			{
+				/* SDL sets the mode while it swaps: the first swap only makes
+				 * its new surfaces, the second one shows a picture again */
+				mPlaneRedraw = 2;
+				mIdleDraws = 0;
+			}
 			mReInitLock.lock();
 		}
 	}
@@ -1762,7 +1794,13 @@ void GLFbPC::render()
 		mDim = dim;
 		return true;
 	};
-	if (take_dim())
+	auto take_fade = [&]() {
+		const bool changed = mFade != mFadeTaken;
+		mFade = mFadeTaken;
+		return changed;
+	};
+	const bool dim_late = take_dim();
+	if (take_fade() || dim_late)
 	{
 		/* the whole window, also where the OSD has not changed */
 		mPlaneRedraw = std::max(mPlaneRedraw, 1);
@@ -1851,10 +1889,11 @@ void GLFbPC::render()
 		int box[4];
 		const bool damage_known = takeDamage(box);
 		const bool dim_changed = take_dim();
+		const bool fade_changed = take_fade();
 		const bool known = damage_known && !reinit && !mPlaneRedraw && !dim_changed;
 		if (known)
 		{
-			if (box[2] <= box[0] || box[3] <= box[1])
+			if (!fade_changed && (box[2] <= box[0] || box[3] <= box[1]))
 				return;
 			/* the sum is not kept up to date meanwhile */
 			mOsdSum = 0;
@@ -1862,7 +1901,7 @@ void GLFbPC::render()
 		else
 		{
 			uint64_t sum = osdScan(box);
-			if (sum == mOsdSum && !reinit && !mPlaneRedraw && !dim_changed)
+			if (sum == mOsdSum && !reinit && !mPlaneRedraw && !dim_changed && !fade_changed)
 				return;
 			mOsdSum = sum;
 		}
@@ -1878,7 +1917,7 @@ void GLFbPC::render()
 		glViewport(mViewX, mViewY, *mX, *mY);
 		/* only the part that has changed is drawn anew where the buffer
 		 * still holds the rest from a frame before */
-		mClipOn = damageRegion(known && !mSourceTex ? box : NULL, mClip);
+		mClipOn = damageRegion(known && !fade_changed && !mSourceTex ? box : NULL, mClip);
 		if (mClipOn)
 		{
 			glEnable(GL_SCISSOR_TEST);
@@ -1893,7 +1932,7 @@ void GLFbPC::render()
 		if (mClipOn)
 			glDisable(GL_SCISSOR_TEST);
 		mClipOn = false;
-		SDL_GL_SwapWindow(mWindow);
+		swapWindow();
 		sourceDone();
 		return;
 	}
@@ -1943,7 +1982,8 @@ void GLFbPC::render()
 			osd_new = full || sum != mOsdSum;
 			mOsdSum = sum;
 		}
-		if (take_dim() || mSourceTex || mPlaneRedraw)
+		const bool fade_changed = take_fade();
+		if (take_dim() || fade_changed || mSourceTex || mPlaneRedraw)
 			osd_new = true;
 	}
 	const bool unchanged = same && !(flags & MPV_RENDER_UPDATE_FRAME) && !mState.blit && !osd_new &&
@@ -2161,7 +2201,7 @@ void GLFbPC::render()
 	damageRegion(NULL, NULL);
 
 	uint64_t t_draw = SDL_GetTicksNS();
-	SDL_GL_SwapWindow(mWindow);
+	swapWindow();
 	if (mPlaneRedraw)
 		mPlaneRedraw--;
 	sourceDone();
@@ -3160,6 +3200,7 @@ void GLFbPC::bltOSDBuffer(const int *box)
  * whole rows only, GL_EXT_unpack_subimage a part of them. */
 void GLFbPC::uploadOSD(int x0, int y0, int x1, int y1)
 {
+	std::lock_guard<std::mutex> lock(mUploadLock);
 	glBindTexture(GL_TEXTURE_2D, mState.osdtex);
 	if (!mUnpackRow)
 	{
@@ -3184,6 +3225,7 @@ bool GLFbPC::takeDamage(int rect[4])
 	memset(mDamage, 0, sizeof(mDamage));
 	mDamageAll = false;
 	mDimTaken = mDimBlit;
+	mFadeTaken = mFadeBlit;
 	return known;
 }
 
@@ -3208,6 +3250,26 @@ void GLFbPC::bltOSDDamage(const int *rect)
 	mOsdBox[1] = std::min(mOsdBox[1], y0);
 	mOsdBox[2] = std::max(mOsdBox[2], x1);
 	mOsdBox[3] = std::max(mOsdBox[3], y1);
+}
+
+/* Without a desktop the picture of a boot splash stays up until the first swap,
+ * so an empty window does not take its place. */
+void GLFbPC::swapWindow()
+{
+	if (!mShown)
+	{
+		const char *driver = SDL_GetCurrentVideoDriver();
+		mShown = !driver || strcmp(driver, "kmsdrm") || SDL_GetTicks() > 10000 || mVideoValid || mStillShown;
+		if (!mShown)
+		{
+			int box[4];
+			osdScan(box);
+			mShown = box[2] > box[0];
+		}
+		if (!mShown)
+			return;
+	}
+	SDL_GL_SwapWindow(mWindow);
 }
 
 /* One pass over the OSD. box: where it shows anything at all - nothing else
@@ -3347,7 +3409,14 @@ void GLFbPC::drawOSD()
 	glScissor(s[0], s[1], s[2] - s[0], s[3] - s[1]);
 	useProgram(true);
 	glBindTexture(GL_TEXTURE_2D, mState.osdtex);
+	if (mFade < 100)
+	{
+		glBlendColor(0.0, 0.0, 0.0, mFade / 100.0f);
+		glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
+	}
 	drawSquare(1.0, -100);
+	if (mFade < 100)
+		glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 	glDisable(GL_SCISSOR_TEST);
 }
 
@@ -3450,17 +3519,16 @@ void GLFbPC::bltDisplayBuffer()
 	if (!videoDecoder) /* cannot start yet */
 		return;
 	static bool warn = true;
-	static bool still_shown = false;
 	if (HAL_live_mpv && !videoDecoder->stillpicture)
 	{
 		/* this texture only ever holds a still picture then; once that is
 		 * taken down, nothing of it may show up between two channels */
-		if (still_shown)
+		if (mStillShown)
 		{
 			static const uint32_t black = 0xff000000;
 			glBindTexture(GL_TEXTURE_2D, mState.displaytex);
 			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, &black);
-			still_shown = false;
+			mStillShown = false;
 		}
 		return;
 	}
@@ -3488,7 +3556,7 @@ void GLFbPC::bltDisplayBuffer()
 
 	glBindTexture(GL_TEXTURE_2D, mState.displaytex);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, &(*buf)[0]);
-	still_shown = true;
+	mStillShown = true;
 	if (HAL_live_mpv)
 		return; /* nothing to pace, mpv does its own A/V sync */
 
