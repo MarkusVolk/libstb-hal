@@ -136,6 +136,7 @@ class GLFbPC
 		int mCrop; /* DISPLAY_AR_MODE */
 
 		bool mFullscreen; /* fullscreen? */
+		bool mQuitSent = false; /* the shutdown is on its way */
 		bool mReInit; /* setup things for GL */
 		OpenThreads::Mutex mReInitLock;
 		std::atomic<bool> mShutDown; /* if set main loop is left */

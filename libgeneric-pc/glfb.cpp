@@ -1275,7 +1275,11 @@ void GLFbPC::pollEvents()
 			case SDL_EVENT_QUIT:
 				/* the window is all there is of neutrino on a desktop, closing
 				 * it ends the program. This thread keeps drawing until the
-				 * shutdown that follows takes the framebuffer down. */
+				 * shutdown that follows takes the framebuffer down. SDL makes
+				 * a quit event of SIGTERM, too: send it only once. */
+				if (mQuitSent)
+					break;
+				mQuitSent = true;
 				hal_info("GLFB::%s: window closed, shutting down\n", __func__);
 				kill(getpid(), SIGTERM);
 				break;
