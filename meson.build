@@ -153,6 +153,13 @@ if have_widevine
 		link_with : libstb_hal,
 		install : true,
 	)
+	executable('widevine-host',
+		'tools/widevine-host.cpp',
+		'common/hal_debug.cpp',
+		include_directories : [config_inc, hal_inc, include_directories('common')],
+		dependencies : [threads_dep, curl_dep, meson.get_compiler('cpp').find_library('dl', required : false)],
+		install : true,
+	)
 	install_data('tools/neutrino-widevine', install_dir : get_option('bindir'), install_mode : 'rwxr-xr-x')
 endif
 

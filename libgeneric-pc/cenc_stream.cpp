@@ -319,6 +319,11 @@ struct Stream
 			}
 			int si = pkt->stream_index;
 			cWidevine::Result d = (si < (int)map.size() && map[si] >= 0) ? wv.decrypt(pkt) : cWidevine::FAILED;
+			if (d == cWidevine::LOST)
+			{
+				error_end = true;
+				break;
+			}
 			if (d != cWidevine::DECRYPTED && d != cWidevine::CLEAR)
 			{
 				if (si < (int)map.size() && map[si] >= 0 && dropped++ < 5)

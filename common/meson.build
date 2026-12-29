@@ -15,7 +15,7 @@ common_src = [
 common_deps = [threads_dep]
 if have_widevine
 	common_src += 'widevine/widevine.cpp'
-	common_deps += [curl_dep, ffmpeg_deps, meson.get_compiler('cpp').find_library('dl', required : false)]
+	common_deps += ffmpeg_deps
 endif
 
 libcommon = static_library('common',
