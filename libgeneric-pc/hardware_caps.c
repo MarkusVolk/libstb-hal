@@ -18,7 +18,6 @@
 #include <hardware_caps.h>
 #include "video_std.h"
 #include <sys/utsname.h>
-#include "platform.h"
 #include <xf86drm.h>
 #include <xf86drmMode.h>
 #include <drm_fourcc.h>
@@ -207,7 +206,6 @@ hw_caps_t *get_hwcaps(void)
 		fprintf(stderr, "%s: uname() failed: %m\n", __func__);
 	probe_model();
 	probe_display();
-	platform_caps(&caps);
 
 	initialized = 1;
 	return &caps;

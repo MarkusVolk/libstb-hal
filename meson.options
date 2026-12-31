@@ -9,9 +9,5 @@ option('boxmodel', type : 'combo', value : 'generic',
 	description : 'Box model, it has to belong to the boxtype')
 option('flv2mpeg4', type : 'boolean', value : false,
 	description : 'Convert FLV video to MPEG-4 in libeplayer3 (armbox and mipsbox)')
-option('webos', type : 'feature', value : 'disabled',
-	description : 'Build for LG webOS TVs')
-option('webos_protocols', type : 'string', value : '',
-	description : 'Directory with the protocol descriptions of webos-wayland-extensions')
 option('widevine', type : 'feature', value : 'auto',
 	description : 'Widevine through a CDM put onto the box (needs libcurl)')

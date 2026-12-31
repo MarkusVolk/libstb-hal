@@ -54,7 +54,6 @@ extern "C" {
 #include <libavutil/hwcontext_drm.h>
 }
 #include "glfb_priv.h"
-#include "platform.h"
 #include "video_lib.h"
 #include "audio_lib.h"
 #include "hardware_caps.h"
@@ -387,8 +386,6 @@ GLFbPC::GLFbPC(int x, int y, std::vector<unsigned char> &buf): mReInit(true), mS
 	mViewGen = 0;
 	mPlaneOK = false;
 	mOnPlane = false;
-	mExternalVideo = false;
-	mPlatformInput = false;
 	mDrmFd = -1;
 	mVideoPlane = 0;
 	mDeintProp = 0;
@@ -642,25 +639,17 @@ bool GLFbPC::createDisplay()
 	/* before there is a window, or the pointer is on the display for a moment */
 	if (mFullscreen)
 		SDL_HideCursor();
-	/* where the platform reads the remote itself, SDL's keys and gamepads
-	 * stay unused; else gamepads are opened as they show up, see pollEvents() */
-	mPlatformInput = platform_input_start([this](int code, int value) { sendKey(code, value); });
-	if (!mPlatformInput && !SDL_InitSubSystem(SDL_INIT_GAMEPAD))
+	/* gamepads are opened as they show up, see pollEvents() */
+	if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD))
 		hal_info("GLFB: no gamepad support: %s\n", SDL_GetError());
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
 	SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-	mWindow = platform_create_window(x, y);
-	if (mWindow)
-		mFullscreen = true;
-	else
-	{
-		SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE;
-		if (mFullscreen)
-			flags |= SDL_WINDOW_FULLSCREEN;
-		mWindow = SDL_CreateWindow("Neutrino", x, y, flags);
-	}
+	SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE;
+	if (mFullscreen)
+		flags |= SDL_WINDOW_FULLSCREEN;
+	mWindow = SDL_CreateWindow("Neutrino", x, y, flags);
 	if (!mWindow)
 	{
 		if (!mDisplayWait)
@@ -723,12 +712,8 @@ void GLFbPC::abandonDisplay()
 	if (mContext)
 		SDL_GL_DestroyContext(mContext);
 	mContext = NULL;
-	platform_input_stop();
 	if (mWindow)
-	{
-		platform_release_window();
 		SDL_DestroyWindow(mWindow);
-	}
 	mWindow = NULL;
 	SDL_QuitSubSystem(SDL_INIT_GAMEPAD | SDL_INIT_VIDEO);
 }
@@ -811,8 +796,6 @@ void GLFbPC::releaseDisplay()
 	releaseGLObjects();
 	SDL_GL_DestroyContext(mContext);
 	mContext = NULL;
-	platform_input_stop();
-	platform_release_window();
 	SDL_DestroyWindow(mWindow);
 	mWindow = NULL;
 	mPadKey = 0;
@@ -900,8 +883,6 @@ void GLFramebuffer::run()
 		glfb_priv->teardownRender();
 		glfb_priv->releaseGLObjects();
 		SDL_GL_DestroyContext(glfb_priv->mContext);
-		platform_input_stop();
-		platform_release_window();
 		SDL_DestroyWindow(glfb_priv->mWindow);
 	}
 	SDL_Quit();
@@ -1208,8 +1189,6 @@ void GLFbPC::pollEvents()
 				padAxis(ev.gaxis.axis, ev.gaxis.value);
 				break;
 			case SDL_EVENT_KEY_DOWN:
-				if (mPlatformInput)
-					break;
 				/* keys of a remote control go to neutrino, which ends the
 				 * terminal on menu and hands the others on */
 				mTextToTerm = mTermFd >= 0 && !mRawKeyMap.count(ev.key.raw) && fullKeyboard(ev.key.which);
@@ -1225,8 +1204,6 @@ void GLFbPC::pollEvents()
 				break;
 			case SDL_EVENT_KEY_UP:
 			{
-				if (mPlatformInput)
-					break;
 				std::map<SDL_Scancode, int>::iterator h = mHeld.find(ev.key.scancode);
 				if (h != mHeld.end())
 				{
@@ -1236,8 +1213,6 @@ void GLFbPC::pollEvents()
 				break;
 			}
 			case SDL_EVENT_TEXT_INPUT:
-				if (mPlatformInput)
-					break;
 				if (mTermFd >= 0 && mTextToTerm)
 				{
 					termText(ev.text.text);
@@ -1813,7 +1788,7 @@ void GLFbPC::render()
 
 	/* The video on the plane below the window: the GPU only draws the OSD,
 	 * and only when it has changed. */
-	const bool on_plane = (mPlaneOK && vp.valid && vp.drmprime) || mExternalVideo;
+	const bool on_plane = mPlaneOK && vp.valid && vp.drmprime;
 	/* the PIP goes on without the video, through a zap and on a
 	 * channel without a picture */
 	if (!on_plane)

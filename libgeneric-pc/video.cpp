@@ -52,7 +52,6 @@ extern "C" {
 #include "mpv_player.h"
 #include "hal_debug.h"
 #include "hdmi_cec.h"
-#include "platform.h"
 #include "proc_tools.h"
 #include "pip.h"
 
@@ -645,8 +644,6 @@ static void standby_leds(bool on)
 void cVideo::Standby(unsigned int bOn)
 {
 	hdmi_cec::getInstance()->SetCECState(bOn);
-	if (platform_standby(bOn))
-		return;
 	standby_leds(bOn);
 	/* under a desktop the window has no business staying around in standby */
 	if (glfb_priv && (getenv("WAYLAND_DISPLAY") || getenv("DISPLAY")))
