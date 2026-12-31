@@ -75,8 +75,8 @@ static OpenThreads::Mutex instanceLock;
  * stream. mpv then knows the codecs without guessing and sees one audio track.
  */
 #define LIVE_PROTOCOL		"tsdmx"
-/* reply_userdata of the stop that liveStop() queues */
-#define REPLY_LIVE_STOP		100
+/* reply_userdata of a stop that is queued */
+#define REPLY_STOP		100
 #define LIVE_DMX_BUFFER		(4 * 1024 * 1024)
 #define LIVE_PSI_INTERVAL_MS	400
 #define TS_SIZE			188
@@ -526,7 +526,7 @@ void cMpvEngine::handleEvent(mpv_event *ev)
 			handleEndFile((mpv_event_end_file *)ev->data);
 			break;
 		case MPV_EVENT_COMMAND_REPLY:
-			if (ev->reply_userdata == REPLY_LIVE_STOP)
+			if (ev->reply_userdata == REPLY_STOP)
 				mStopsQueued--;
 			break;
 		case MPV_EVENT_PLAYBACK_RESTART:
@@ -984,12 +984,20 @@ void cMpvEngine::renderEnd()
 }
 
 /* mpv runs what it is asked directly ahead of what was queued for it: the
- * stop of live TV must be through before the next file is loaded, it would
- * end that one otherwise */
+ * stop of live TV or of abort() must be through before the next file is
+ * loaded, it would end that one otherwise */
 void cMpvEngine::waitForStops()
 {
 	for (int i = 0; i < 200 && mStopsQueued > 0; i++)
 		usleep(10000);
+}
+
+void cMpvEngine::queueStop()
+{
+	const char *cmd[] = { "stop", NULL };
+	mStopsQueued++;
+	if (mpv_command_async(mpv, REPLY_STOP, cmd) < 0)
+		mStopsQueued--;
 }
 
 /* "loadfile <url> replace", with the frames of what is replaced locked out;
@@ -1045,8 +1053,7 @@ void cMpvEngine::abort()
 	mStateCond.broadcast();
 	mStateLock.unlock();
 	renderBlock();
-	const char *cmd[] = { "stop", NULL };
-	mpv_command_async(mpv, 0, cmd);
+	queueStop();
 }
 
 bool cMpvEngine::isLoaded()
@@ -1450,10 +1457,7 @@ void cMpvEngine::liveStop()
 		 * another thread takes the player under this lock and then waits
 		 * for mpv to have run the stop, which would end its file otherwise */
 		renderBlock();
-		const char *cmd[] = { "stop", NULL };
-		mStopsQueued++;
-		if (mpv_command_async(mpv, REPLY_LIVE_STOP, cmd) < 0)
-			mStopsQueued--;
+		queueStop();
 		static const char *one = "1.0";
 		mpv_set_property_async(mpv, 0, "speed", MPV_FORMAT_STRING, (void *)&one);
 	}

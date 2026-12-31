@@ -184,6 +184,7 @@ class cMpvEngine : public OpenThreads::Thread
 		void liveStart(const LiveParams &p);
 		void liveStop();
 		void renderBlock();
+		void queueStop();
 		void waitForStops();
 		bool loadFile(const char *url, const char *options, int64_t *entry = NULL, bool hold = false);
 		bool mayDraw() const;
@@ -230,7 +231,7 @@ class cMpvEngine : public OpenThreads::Thread
 		int mAbortGen;
 		std::atomic<bool> mSubtitleShown{false};
 		std::atomic<unsigned> mSubtitleChanges{0};
-		std::atomic<int> mStopsQueued;	/* stops of live TV that mpv has not run yet */
+		std::atomic<int> mStopsQueued;	/* stops that mpv has not run yet */
 		bool mEof;
 		bool mIdle;
 		int mLastError;
