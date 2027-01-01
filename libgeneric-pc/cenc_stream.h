@@ -3,7 +3,7 @@
  * its samples decrypted by the CDM and handed to mpv as Matroska, so that
  * mpv decodes them like any other file, with the hardware decoder.
  *
- * Copyright (C) 2026 Markus Volk
+ * Copyright (C) 2026-2027 Markus Volk
  *
  * License: GPL-2.0-or-later
  */

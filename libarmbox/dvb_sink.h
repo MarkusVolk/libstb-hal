@@ -1,7 +1,7 @@
 /*
  * Where the PES of cDvbPlayer goes: the decoder devices
  *
- * Copyright (C) 2026 Markus Volk
+ * Copyright (C) 2026-2027 Markus Volk
  *
  * License: GPL-2.0-or-later
  */

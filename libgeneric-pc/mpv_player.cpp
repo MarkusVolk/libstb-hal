@@ -1,7 +1,7 @@
 /*
 	libmpv based playback engine for the generic PC backend
 
-	Copyright 2026 Markus Volk <f_l_k@t-online.de>
+	Copyright 2026-2027 Markus Volk <f_l_k@t-online.de>
 
 	This program is free software; you can redistribute it and/or modify
 	it under the terms of the GNU General Public License as published by

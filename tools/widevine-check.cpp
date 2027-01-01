@@ -3,7 +3,7 @@
  * Prints "version <v>" and exits 0, or the reason on stderr and exits 1.
  * With --dir it prints the directory the CDM is looked for in.
  *
- * Copyright (C) 2026 Markus Volk
+ * Copyright (C) 2026-2027 Markus Volk
  *
  * License: GPL-2.0-or-later
  */

@@ -4,7 +4,7 @@
  * license and has the samples decrypted; see common/widevine. Only the
  * decrypt path is used, the frames go to the player's own decoders.
  *
- * Copyright (C) 2026 Markus Volk
+ * Copyright (C) 2026-2027 Markus Volk
  *
  * License: GPL-2.0-or-later
  */

@@ -1,7 +1,7 @@
 /*
  * a demux in software that is fed from a transport stream file
  *
- * (C) 2026 Markus Volk <f_l_k@t-online.de>
+ * (C) 2026-2027 Markus Volk <f_l_k@t-online.de>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by

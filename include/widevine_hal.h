@@ -3,7 +3,7 @@
  * not allow it in an image) takes the licenses and decrypts the CENC samples,
  * which the player then decodes like clear ones.
  *
- * Copyright (C) 2026 Markus Volk
+ * Copyright (C) 2026-2027 Markus Volk
  *
  * License: GPL-2.0-or-later
  */

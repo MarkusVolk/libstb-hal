@@ -12,7 +12,7 @@ Google does not allow the CDM in an image, so it is fetched on the box, as
 Kodi's inputstreamhelper does it. The directory is the one widevine-check
 names; NEUTRINO_WIDEVINE_DIR overrides it for both.
 
-Copyright (C) 2026 Markus Volk, License: GPL-2.0-or-later. The update request
+Copyright (C) 2026-2027 Markus Volk, License: GPL-2.0-or-later. The update request
 follows script.module.inputstreamhelper (MIT)."""
 
 import hashlib

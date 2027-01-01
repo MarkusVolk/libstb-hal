@@ -2,7 +2,7 @@
  * Playback through the box's own decoders: ffmpeg demuxes, the
  * elementary streams go as PES into the video and audio devices
  *
- * Copyright (C) 2026 Markus Volk
+ * Copyright (C) 2026-2027 Markus Volk
  *
  * License: GPL-2.0-or-later
  */

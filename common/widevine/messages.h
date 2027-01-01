@@ -2,7 +2,7 @@
  * What Neutrino and widevine-host say to each other over a socket: a
  * question has one answer. Both are of the same build.
  *
- * Copyright (C) 2026 Markus Volk
+ * Copyright (C) 2026-2027 Markus Volk
  *
  * License: GPL-2.0-or-later
  */

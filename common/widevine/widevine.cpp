@@ -3,7 +3,7 @@
  * widevine-host, one for every cWidevine: it takes about 60 MB, cannot be
  * unloaded reliably, and is no reason for Neutrino to end if it fails.
  *
- * Copyright (C) 2026 Markus Volk
+ * Copyright (C) 2026-2027 Markus Volk
  *
  * License: GPL-2.0-or-later
  */
